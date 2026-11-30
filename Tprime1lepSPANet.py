@@ -556,14 +556,17 @@ def analyze(jesvar):
   if isSig:
     tagVars.Add("isTpTp", "true" if isTpTp else "false")
     tagVars.Add("temp_newDecayModes", "SPADecayModeSelection(nGenPart, GenPart_pdgId, GenPart_mass, GenPart_pt, GenPart_phi, GenPart_eta, GenPart_genPartIdxMother, GenPart_status, GenPart_statusFlags, isTpTp)")
-    tagVars.Add("true_T_decays", "temp_newDecayModes[0]")
-    tagVars.Add("true_B_decays", "temp_newDecayModes[1]")
-    tagVars.Add("true_T_lepidx", "temp_newDecayModes[2]")
-    tagVars.Add("true_B_lepidx", "temp_newDecayModes[3]")
-    tagVars.Add("lep2idx", "temp_newDecayModes[4]")
-    tagVars.Add("had1idx", "temp_newDecayModes[5]")
-    tagVars.Add("had2idx", "temp_newDecayModes[6]")
-    tagVars.Add("bidx", "temp_newDecayModes[7]")
+    # SPADecayModeSelection returns floats (because of the neutrino): decay codes and GenPart indices are cast back to int.
+    # Branches with one value per event are named for what they are: vlqgen_* are GenPart indices of the VLQ daughters
+    # (VLQ1 = leptonic T': jet + b, VLQ2 = hadronic T': jet1 + jet2).
+    tagVars.Add("true_T_decays", "int(temp_newDecayModes[0])")
+    tagVars.Add("true_B_decays", "int(temp_newDecayModes[1])")
+    tagVars.Add("true_T_lepidx", "int(temp_newDecayModes[2])")
+    tagVars.Add("true_B_lepidx", "int(temp_newDecayModes[3])")
+    tagVars.Add("vlqgen_vlq1_jet_genidx", "int(temp_newDecayModes[4])")
+    tagVars.Add("vlqgen_vlq2_jet1_genidx", "int(temp_newDecayModes[5])")
+    tagVars.Add("vlqgen_vlq2_jet2_genidx", "int(temp_newDecayModes[6])")
+    tagVars.Add("vlqgen_vlq1_b_genidx", "int(temp_newDecayModes[7])")
     tagVars.Add("true_nu_px","temp_newDecayModes[8]")
     tagVars.Add("true_nu_py","temp_newDecayModes[9]")
     tagVars.Add("true_nu_pz","temp_newDecayModes[10]")
@@ -576,22 +579,27 @@ def analyze(jesvar):
     else:
       trainCuts.Add("Has single lepton", "true_B_lepidx != -1")
 
-  if isMC:
-    tagVars.Add("temp_gcFatJet_matching", "SPAfatjet_matching(region, nGenPart, GenPart_pdgId, GenPart_mass, GenPart_pt, GenPart_phi, GenPart_eta, GenPart_genPartIdxMother, GenPart_status, GenPart_statusFlags, gcFatJet_pt, gcFatJet_eta, gcFatJet_phi, gcFatJet_mass, gcFatJet_subJetIdx1, gcFatJet_subJetIdx2, gcFatJet_hadronFlavour, SubJet_hadronFlavour, true_T_lepidx, true_B_lepidx, lep2idx, had1idx, had2idx)")
-    tagVars.Add("gcFatJet_truth", "temp_gcFatJet_matching[0]")
+  # Gen matching needs the VLQ decay chain, so it runs on signal only (background MC has no true_T_lepidx etc.)
+  if isSig:
+    tagVars.Add("temp_gcFatJet_matching", "SPAfatjet_matching(region, nGenPart, GenPart_pdgId, GenPart_mass, GenPart_pt, GenPart_phi, GenPart_eta, GenPart_genPartIdxMother, GenPart_status, GenPart_statusFlags, gcFatJet_pt, gcFatJet_eta, gcFatJet_phi, gcFatJet_mass, gcFatJet_subJetIdx1, gcFatJet_subJetIdx2, gcFatJet_hadronFlavour, SubJet_hadronFlavour, true_T_lepidx, true_B_lepidx, vlqgen_vlq1_jet_genidx, vlqgen_vlq2_jet1_genidx, vlqgen_vlq2_jet2_genidx)")
+    # One value per gcFatJet: the gen particle it is matched to (0 none, 5 b, 6 t, 23 Z, 24 W, 25 H).
+    # Was gcFatJet_truth = temp_gcFatJet_matching[0], which kept only the leading fat jet's value.
+    tagVars.Add("gcFatJet_genmatched", "temp_gcFatJet_matching")
     # tagVars.Add("gcFatJet_lep2idx", "int(temp_gcFatJet_matching[1][0])")
     # tagVars.Add("gcFatJet_had1idx", "int(temp_gcFatJet_matching[1][1])")
     # tagVars.Add("gcFatJet_had2idx", "int(temp_gcFatJet_matching[1][2])")
     # tagVars.Add("gcFatJet_lep2partidx", "int(temp_gcFatJet_matching[2][0])")
     # tagVars.Add("gcFatJet_had1partidx", "int(temp_gcFatJet_matching[2][1])")
     # tagVars.Add("gcFatJet_had2partidx", "int(temp_gcFatJet_matching[2][2])")
-    tagVars.Add("index_assignment", "SPAIndexMatcher(gcJet_eta, gcJet_phi, gcJet_BTagM, gcFatJet_eta, gcFatJet_phi, GenPart_eta, GenPart_phi, lep2idx, had1idx, had2idx, bidx)")
-    tagVars.Add("gcFatJet_lep2idx", "index_assignment[0]")
-    tagVars.Add("gcFatJet_had1idx", "index_assignment[1]")
-    tagVars.Add("gcFatJet_had2idx", "index_assignment[2]")
-    tagVars.Add("gcBJet_bidx", "index_assignment[3]")
+    # Gen-matched jet indices, one value per event: vlq*_jet*idx index gcFatJet, vlq1_bjetidx indexes gcBJet (the b-tagged gcJets).
+    # These are SPANet's targets (slot = jetidx + 1, b slot = bjetidx + 11). -1 = no match.
+    tagVars.Add("temp_vlqjetmatching", "SPAIndexMatcher(gcJet_eta, gcJet_phi, gcJet_BTagM, gcFatJet_eta, gcFatJet_phi, GenPart_eta, GenPart_phi, vlqgen_vlq1_jet_genidx, vlqgen_vlq2_jet1_genidx, vlqgen_vlq2_jet2_genidx, vlqgen_vlq1_b_genidx)")
+    tagVars.Add("vlqjetmatching_vlq1_jetidx", "temp_vlqjetmatching[0]")
+    tagVars.Add("vlqjetmatching_vlq2_jet1idx", "temp_vlqjetmatching[1]")
+    tagVars.Add("vlqjetmatching_vlq2_jet2idx", "temp_vlqjetmatching[2]")
+    tagVars.Add("vlqjetmatching_vlq1_bjetidx", "temp_vlqjetmatching[3]")
 
-    trainCuts.Add("Has 3 matched jets", "index_assignment[0] != -1")
+    trainCuts.Add("Has 3 matched jets", "vlqjetmatching_vlq1_jetidx != -1")
 
     # tagVars.Add("comp_primes", "get_lastcopy_tprimes(GenPart_pdgId, GenPart_statusFlags, GenPart_pt)")
     # tagVars.Add("comp_daughters", "get_tprime_daughters(comp_primes, GenPart_pdgId, GenPart_genPartIdxMother)")
@@ -665,7 +673,7 @@ def analyze(jesvar):
   newNode = a.ActiveNode.Apply(jVars)
   a.SetActiveNode(newNode)
   
-  a.Apply([metVars, metCuts, gcjetVars, jCuts, jetVars, bCuts, tagVars, trainCuts])
+  a.Apply([metVars, metCuts, gcjetVars, jCuts, jetVars, bCuts, tagVars] + ([trainCuts] if isSig else []))
 
   allColumns = a.GetColumnNames()
   columns = [] #allColumns
