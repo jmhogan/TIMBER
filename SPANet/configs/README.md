@@ -1,0 +1,17 @@
+# SPANet configs for the single-lepton T'T' VLQ setup
+
+Copies of the files used in our SPANet checkout (`event_files/` and `options_files/single_lepton_VLQ/` there).
+Paths inside the options files are relative to the SPANet directory, so copy them there to train:
+
+```bash
+python -m spanet.train -of options_files/single_lepton_VLQ/nu_pxpypz.json -g 0 -e 200 -r 1 -l local_output -n nu_pxpypz_s1
+```
+
+| Options file | Event file | Regression |
+|---|---|---|
+| `timber_nobalance.json` | `single_lepton_VLQ_bfix_test.yaml` | none (`balance_particles: false`) |
+| `nu_base.json` | `single_lepton_VLQ_bfix_test.yaml` | none |
+| `nu_eta.json` | `single_lepton_VLQ_nueta.yaml` | neutrino eta |
+| `nu_pxpypz.json` | `single_lepton_VLQ_nupxpypz.yaml` | neutrino px, py, pz (used for the Nov 2026 talk figures) |
+
+The `nu_*` files train on the h5 that `SPANet/h5Builder.py` makes from the SPA_ M-1700 2024 signal ntuple with neutrino truth.
