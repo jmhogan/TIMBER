@@ -1,3 +1,4 @@
+#include <Math/Vector4D.h>
 using namespace std;
 using namespace ROOT::VecOps;
 
@@ -357,6 +358,17 @@ auto SPAfatjet_matching(string sample, unsigned int nGenPart, RVec<int> &GenPart
   return fatjet_truth;
 }
 
+// Gen neutrino (|pdgId| 12, 14, 16) among the daughters of GenPart W (last copy). -1 if none.
+// Does not assume the neutrino is stored right after the charged lepton.
+int SPAFindNeutrino(int W, unsigned int nGenPart, ROOT::VecOps::RVec<int>& GenPart_pdgId, ROOT::VecOps::RVec<short>& GenPart_genPartIdxMother)
+{
+  for(int k = W + 1; k < nGenPart; k++){
+    int kid = abs(GenPart_pdgId[k]);
+    if(GenPart_genPartIdxMother[k] == W && (kid == 12 || kid == 14 || kid == 16)) return k;
+  }
+  return -1;
+}
+
 auto SPADecayModeSelection(unsigned int nGenPart, ROOT::VecOps::RVec<int>& GenPart_pdgId, ROOT::VecOps::RVec<float>& GenPart_mass, ROOT::VecOps::RVec<float>& GenPart_pt, ROOT::VecOps::RVec<float>& GenPart_phi, ROOT::VecOps::RVec<float>& GenPart_eta, ROOT::VecOps::RVec<short>& GenPart_genPartIdxMother, ROOT::VecOps::RVec<int>& GenPart_status, ROOT::VecOps::RVec<short> GenPart_statusFlags, bool isTpTp)
 {
   int TdecayMode = 0;
@@ -474,12 +486,12 @@ auto SPADecayModeSelection(unsigned int nGenPart, ROOT::VecOps::RVec<int>& GenPa
           ogWidx = Ws[i];
           Tmode += 100;
           Bmode += 100;
-	  int nuid = abs(GenPart_pdgId[j+1]);
-	  if(nuid == 12 || nuid == 14 || nuid == 16){
-	    nupx = GenPart_pt[j+1]*cos(GenPart_phi[j+1]);
-	    nupy = GenPart_pt[j+1]*sin(GenPart_phi[j+1]);
-	    nupz = GenPart_pt[j+1]*sinh(GenPart_eta[j+1]);
-	    nueta = GenPart_eta[j+1];
+	  int nu = SPAFindNeutrino(current_W, nGenPart, GenPart_pdgId, GenPart_genPartIdxMother);
+	  if(nu >= 0){
+	    nupx = GenPart_pt[nu]*cos(GenPart_phi[nu]);
+	    nupy = GenPart_pt[nu]*sin(GenPart_phi[nu]);
+	    nupz = GenPart_pt[nu]*sinh(GenPart_eta[nu]);
+	    nueta = GenPart_eta[nu];
 	  }
           break;
         }
@@ -523,12 +535,12 @@ auto SPADecayModeSelection(unsigned int nGenPart, ROOT::VecOps::RVec<int>& GenPa
           ogTidx = ts[i];
           Tmode += 1000;
           Bmode += 1000;
-	  int nuid = abs(GenPart_pdgId[j+1]);
-	  if(nuid == 12 || nuid == 14 || nuid == 16){
-	    nupx = GenPart_pt[j+1]*cos(GenPart_phi[j+1]);
-	    nupy = GenPart_pt[j+1]*sin(GenPart_phi[j+1]);
-	    nupz = GenPart_pt[j+1]*sinh(GenPart_eta[j+1]);
-	    nueta = GenPart_eta[j+1];
+	  int nu = SPAFindNeutrino(daughterW, nGenPart, GenPart_pdgId, GenPart_genPartIdxMother);
+	  if(nu >= 0){
+	    nupx = GenPart_pt[nu]*cos(GenPart_phi[nu]);
+	    nupy = GenPart_pt[nu]*sin(GenPart_phi[nu]);
+	    nupz = GenPart_pt[nu]*sinh(GenPart_eta[nu]);
+	    nueta = GenPart_eta[nu];
 	  }
           break;
         }
@@ -669,7 +681,8 @@ auto SPAIndexMatcher(RVec<float> gcJet_eta, RVec<float> gcJet_phi, RVec<bool> is
 
   RVec<int> indices;
   // Cut events which 
-  if(lep2FJidx == had1FJidx || had1FJidx == had2FJidx || had2FJidx == lep2FJidx) indices.push_back(-1);
+  // Two VLQ daughters matched to the same fat jet: no valid assignment. Four entries either way, so [1]-[3] are always defined
+  if(lep2FJidx == had1FJidx || had1FJidx == had2FJidx || had2FJidx == lep2FJidx) indices = {-1, -1, -1, -1};
   else{
     indices.push_back(lep2FJidx);
     indices.push_back(had1FJidx);
@@ -679,4 +692,49 @@ auto SPAIndexMatcher(RVec<float> gcJet_eta, RVec<float> gcJet_phi, RVec<bool> is
   //cout << bidx << ", " << indices[3] << endl;
 
   return indices;
+}
+
+// 4-vector of one SPANet input slot, same layout as h5Builder.py:
+// 0 = lepton, 1-10 = gcFatJets, 11-20 = gcBJets (b-tagged gcJets, in order). Empty or invalid slot -> zero vector.
+ROOT::Math::PtEtaPhiMVector SPASlotP4(int slot, float lepton_pt, float lepton_eta, float lepton_phi, float lepton_mass, RVec<float> &gcFatJet_pt, RVec<float> &gcFatJet_eta, RVec<float> &gcFatJet_phi, RVec<float> &gcFatJet_mass, RVec<float> &gcBJet_pt, RVec<float> &gcBJet_eta, RVec<float> &gcBJet_phi, RVec<float> &gcBJet_mass)
+{
+  const int nAk8 = 10;
+  if(slot == 0) return ROOT::Math::PtEtaPhiMVector(lepton_pt, lepton_eta, lepton_phi, lepton_mass);
+  int i = slot - 1;
+  if(slot >= 1 && slot <= nAk8 && i < gcFatJet_pt.size()) return ROOT::Math::PtEtaPhiMVector(gcFatJet_pt[i], gcFatJet_eta[i], gcFatJet_phi[i], gcFatJet_mass[i]);
+  i = slot - 1 - nAk8;
+  if(slot > nAk8 && i < gcBJet_pt.size()) return ROOT::Math::PtEtaPhiMVector(gcBJet_pt[i], gcBJet_eta[i], gcBJet_phi[i], gcBJet_mass[i]);
+  return ROOT::Math::PtEtaPhiMVector();
+}
+
+// Build VLQ1 (leptonic: jet + b + lepton + neutrino) and VLQ2 (hadronic: jet1 + jet2) from SPANet slot indices.
+// bslot = -1 leaves the b out (T -> bW with leptonic W). The neutrino is given as px, py, pz so any estimate can be used.
+// Returns {VLQ1 mass, VLQ1 pt, VLQ2 mass, VLQ2 pt}.
+RVec<float> SPAVLQReco(int jetslot, int bslot, int jet1slot, int jet2slot, float nu_px, float nu_py, float nu_pz, float lepton_pt, float lepton_eta, float lepton_phi, float lepton_mass, RVec<float> &gcFatJet_pt, RVec<float> &gcFatJet_eta, RVec<float> &gcFatJet_phi, RVec<float> &gcFatJet_mass, RVec<float> &gcBJet_pt, RVec<float> &gcBJet_eta, RVec<float> &gcBJet_phi, RVec<float> &gcBJet_mass)
+{
+  auto P4 = [&](int slot) { return SPASlotP4(slot, lepton_pt, lepton_eta, lepton_phi, lepton_mass, gcFatJet_pt, gcFatJet_eta, gcFatJet_phi, gcFatJet_mass, gcBJet_pt, gcBJet_eta, gcBJet_phi, gcBJet_mass); };
+
+  ROOT::Math::PxPyPzMVector nu(nu_px, nu_py, nu_pz, 0);
+  ROOT::Math::PxPyPzEVector VLQ1(P4(0));
+  VLQ1 += P4(jetslot);
+  VLQ1 += nu;
+  if(bslot >= 0) VLQ1 += P4(bslot);
+  ROOT::Math::PxPyPzEVector VLQ2(P4(jet1slot));
+  VLQ2 += P4(jet2slot);
+
+  return {float(VLQ1.M()), float(VLQ1.Pt()), float(VLQ2.M()), float(VLQ2.Pt())};
+}
+
+// SPANet slot 11-20 (the k-th b-tagged jet, as in h5Builder.py) -> index in gcJet. -1 if the slot is not a b-jet slot.
+int SPABSlotToJetIdx(int slot, RVec<int> &gcJet_BTagM)
+{
+  const int nAk8 = 10;
+  int k = slot - 1 - nAk8;
+  if(k < 0) return -1;
+  for(int i = 0; i < gcJet_BTagM.size(); i++){
+    if(!gcJet_BTagM[i]) continue;
+    if(k == 0) return i;
+    k--;
+  }
+  return -1;
 }
