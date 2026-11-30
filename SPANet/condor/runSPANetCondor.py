@@ -94,6 +94,7 @@ Arguments = {args}
 Queue 1
 """)
     if a.submit:
-        subprocess.run(["condor_submit", job], cwd=cdir, check=True)
+        # through the shell: on cmslpc condor_submit is a wrapper script without a #! line
+        subprocess.run(f"condor_submit {job}", shell=True, cwd=cdir, check=True)
         time.sleep(0.5)
 print(("Submitted" if a.submit else "Dry run: wrote") + f" {len(jobs)} job files in {cdir}")
