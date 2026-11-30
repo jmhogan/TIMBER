@@ -1,7 +1,12 @@
 import sys, os, json
 import h5py, numpy as np
 import ROOT
-from TIMBER.Tools.Common import CompileCpp
+try:
+    from TIMBER.Tools.Common import CompileCpp
+except Exception:
+    # No TIMBER installed (e.g. a condor job with only ROOT): declare the C++ files directly, as CompileCpp does for them
+    def CompileCpp(path):
+        ROOT.gInterpreter.Declare(open(path).read())
 
 # Bring spanet.predict output back into TIMBER and compare it to the gen-matched jets and to the classical reconstruction.
 #
