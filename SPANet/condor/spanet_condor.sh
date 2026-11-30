@@ -21,6 +21,7 @@ for in_path in "$@"; do
   xrdcp -s "root://cmseos.fnal.gov/$in_path" "$work/$name.root" || { echo "FAILED xrdcp in: $name"; failed=1; continue; }
   if python3 TIMBER/SPANet/spanetPredict.py "$work/$name.root" SPANet "$run" "$work/out/${name}_SPANet" \
        --reco --reco-python python3; then
+    if [ ! -e "$work/out/${name}_SPANet_pred.h5" ]; then echo "EMPTY (no events): $name"; rm -rf "$work/$name.root" "$work/out"; continue; fi
     for f in "$work/out/${name}_SPANet_pred.h5" "$work/out/${name}_SPANet_reco.root" "$work/out/${name}_SPANet_reco_spanet_friend.root"; do
       xrdcp -f -s "$f" "root://cmseos.fnal.gov/$outdir/$(basename "$f")" || { echo "FAILED xrdcp out: $f"; failed=1; }
     done

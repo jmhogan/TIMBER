@@ -29,6 +29,12 @@ inputs_file, pred_file, reco_file = prefix + ".h5", prefix + "_pred.h5", prefix 
 os.makedirs(os.path.dirname(prefix), exist_ok=True)
 
 here = os.path.dirname(os.path.abspath(__file__))
+# Ntuples where no event passed the selection have no Events_Nominal tree (only Runs): nothing to do, no outputs
+import uproot
+with uproot.open(ntuple) as f:
+    if "Events_Nominal" not in f or f["Events_Nominal"].num_entries == 0:
+        print(f"No events in {ntuple}: nothing to do")
+        sys.exit(0)
 subprocess.run([sys.executable, os.path.join(here, "h5Builder.py"), ntuple, inputs_file], check=True)
 subprocess.run([sys.executable, "-m", "spanet.predict", log_dir, pred_file, "-tf", inputs_file, "-ckpt", checkpoint],
                cwd=spanet_dir, check=True)

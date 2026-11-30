@@ -29,6 +29,6 @@ cp TIMBER/Framework/Tprime1lep/eventReco.cc TIMBER/Framework/Tprime1lep/Standard
    TIMBER/Framework/Tprime1lep/SPANet_functions.cc "$stage/TIMBER/TIMBER/Framework/Tprime1lep/"
 echo "$run" > "$stage/RUN"
 find "$stage" -name __pycache__ -prune -exec rm -rf {} +
-COPYFILE_DISABLE=1 tar -C "$stage" -czf "$out" SPANet TIMBER RUN   # COPYFILE_DISABLE: no macOS metadata in the tarball
+COPYFILE_DISABLE=1 tar --no-xattrs -C "$stage" -czf "$out" SPANet TIMBER RUN   # COPYFILE_DISABLE: no macOS metadata in the tarball
 rm -rf "$stage"
 echo "Wrote $out ($(du -h "$out" | cut -f1)), model $run"

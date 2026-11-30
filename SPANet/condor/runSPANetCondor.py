@@ -10,6 +10,7 @@
 #       [--match TprimeTprime] [--gb-per-job 1.5] [--max-jobs 1] [--missing-only] [--submit]
 #
 #   --missing-only   only inputs without all three outputs in --outdir (use this to resubmit failed or crashed jobs)
+#                    (inputs with no events never get outputs, so they are resubmitted too; they take seconds)
 #   --max-jobs N     submit only the first N jobs (for a test)
 # Needs a grid proxy for the jobs to write to EOS: voms-proxy-init --voms cms --valid 168:00
 
