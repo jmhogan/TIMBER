@@ -9,7 +9,7 @@
 #       [--indir /store/user/lpchtop/TTBB_Jun2026_Run3/] [--outdir /store/user/lpchtop/TTBB_Nov2026_Run3_SPAnet/] \
 #       [--match TprimeTprime] [--gb-per-job 1.5] [--max-jobs 1] [--missing-only] [--submit]
 #
-#   --missing-only   only inputs without all three outputs in --outdir (use this to resubmit failed or crashed jobs)
+#   --missing-only   only inputs without an output (<name>_SPANet_reco.root) in --outdir (use this to resubmit failed or crashed jobs)
 #                    (inputs with no events never get outputs, so they are resubmitted too; they take seconds)
 #   --max-jobs N     submit only the first N jobs (for a test)
 # Needs a grid proxy for the jobs to write to EOS: voms-proxy-init --voms cms --valid 168:00
@@ -30,7 +30,7 @@ ap.add_argument("--submit", action="store_true")
 a = ap.parse_args()
 
 EOS = ["eos", "root://cmseos.fnal.gov"]
-OUTPUTS = ("_SPANet_pred.h5", "_SPANet_reco.root", "_SPANet_reco_spanet_friend.root")
+OUTPUTS = ("_SPANet_reco.root",)
 indir, outdir = a.indir.rstrip("/") + "/", a.outdir.rstrip("/") + "/"
 here = os.path.dirname(os.path.abspath(__file__))
 bundle = os.path.abspath(a.bundle)
@@ -73,9 +73,13 @@ cdir = os.path.join(os.path.abspath(os.path.expanduser(a.condor_dir)), stamp)
 os.makedirs(cdir, exist_ok=True)
 if a.submit:
     subprocess.run(EOS + ["mkdir", "-p", outdir], check=True)
+# Job files are named after the job number and its first sample; jobs_index.txt lists every job's samples
+index = open(os.path.join(cdir, "jobs_index.txt"), "w")
 for i, files in enumerate(jobs):
     args = " ".join([outdir] + [indir + f for f in files])
-    job = os.path.join(cdir, f"spanet_{i}.job")
+    tag = f"spanet_{i}_{files[0][:-5]}"
+    index.write(f"{tag}: {len(files)} inputs: {' '.join(files)}\n")
+    job = os.path.join(cdir, f"{tag}.job")
     with open(job, "w") as j:
         j.write(f"""use_x509userproxy = true
 universe = vanilla
@@ -85,9 +89,9 @@ WhenToTransferOutput = ON_EXIT
 Transfer_Input_Files = {bundle}
 request_cpus = 1
 request_memory = 4000
-Output = spanet_{i}.out
-Error = spanet_{i}.err
-Log = spanet_{i}.log
+Output = {tag}.out
+Error = {tag}.err
+Log = {tag}.log
 Notification = Never
 Arguments = {args}
 
@@ -97,4 +101,5 @@ Queue 1
         # through the shell: on cmslpc condor_submit is a wrapper script without a #! line
         subprocess.run(f"condor_submit {job}", shell=True, cwd=cdir, check=True)
         time.sleep(0.5)
-print(("Submitted" if a.submit else "Dry run: wrote") + f" {len(jobs)} job files in {cdir}")
+index.close()
+print(("Submitted" if a.submit else "Dry run: wrote") + f" {len(jobs)} job files in {cdir} (list: jobs_index.txt)")

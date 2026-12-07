@@ -13,5 +13,6 @@ python -m spanet.train -of options_files/single_lepton_VLQ/nu_pxpypz.json -g 0 -
 | `nu_base.json` | `single_lepton_VLQ_bfix_test.yaml` | none |
 | `nu_eta.json` | `single_lepton_VLQ_nueta.yaml` | neutrino eta |
 | `nu_pxpypz.json` | `single_lepton_VLQ_nupxpypz.yaml` | neutrino px, py, pz (used for the Nov 2026 talk figures) |
+| `nu_pxpypz_noperm.json` | `single_lepton_VLQ_nupxpypz_noperm.yaml` | neutrino px, py, pz; VLQ1 and VLQ2 not interchangeable (no EVENT permutation). Current model |
 
 The `nu_*` files train on the h5 that `SPANet/h5Builder.py` makes from the SPA_ M-1700 2024 signal ntuple with neutrino truth.

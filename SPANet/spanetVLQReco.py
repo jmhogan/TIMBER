@@ -59,6 +59,11 @@ cols = {
     "spa_decay_mode_prob": decay_probs.max(axis=1).astype(np.float32),
     "spa_signal_prob": P("Classifications/EVENT/Signal")[:, 1].astype(np.float32),
 }
+# All Decay_Mode probabilities, one column per class (spa_decay_prob_101 ... spa_decay_prob_1006), so the reco tree
+# keeps everything from the predictions h5 that the analysis uses
+if decay_probs.shape[1] == len(DECAY_CODES):
+    for k, code in enumerate(DECAY_CODES):
+        cols[f"spa_decay_prob_{code}"] = decay_probs[:, k].astype(np.float32)
 has_spa_nu = "Regressions/EVENT/neutrino_px" in pred or "SpecialKey.Regressions/EVENT/neutrino_px" in pred
 if has_spa_nu:
     for v in ("px", "py", "pz"):
@@ -199,6 +204,8 @@ if has_genmatch:
     keep += ["genmatched_b", "true_T_decays", "vlqjetmatching_vlq1_jetidx", "vlqjetmatching_vlq2_jet1idx", "vlqjetmatching_vlq2_jet2idx", "vlqjetmatching_vlq1_bjetidx"]
 keep += [c for c in rates] + [c for pair in methods.values() for c in pair]
 keep += [c for c in ("tagTdecays", "reco_VLQ1_jet_idx", "reco_VLQ2_jet1_idx", "reco_VLQ2_jet2_idx", "genWeight", "run", "luminosityBlock", "event") if c in columns]
+# Events_SPANet keeps the input's event order (this script runs single-threaded: do not enable ROOT.EnableImplicitMT),
+# so it can be added as a friend of Events_Nominal: events.AddFriend("Events_SPANet", out_file)
 df.Snapshot("Events_SPANet", out_file, keep)
 
 out = ROOT.TFile.Open(out_file, "UPDATE")
