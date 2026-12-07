@@ -14,6 +14,7 @@ echo "host: $(hostname)   output: $outdir   inputs: $#"
 echo "inputs: $*" >&2
 source /cvmfs/sft.cern.ch/lcg/views/LCG_106/x86_64-el9-gcc13-opt/setup.sh
 export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1   # one core per job
+export PYTHONUNBUFFERED=1                     # log lines appear as they happen (condor_tail)
 tar --warning=no-unknown-keyword -xzf spanet_bundle.tar.gz && rm spanet_bundle.tar.gz
 work=$PWD; run=$(cat RUN); failed=()
 
@@ -25,7 +26,7 @@ for in_path in "$@"; do
   fi
   # stdout and stderr of the python steps, each line prefixed with the sample name
   python3 TIMBER/SPANet/spanetPredict.py "$work/$name.root" SPANet "$run" "$work/out/${name}_SPANet" \
-      --reco --reco-python python3 > >(sed "s/^/[$name] /") 2> >(sed "s/^/[$name] /" >&2)
+      --reco --reco-python python3 > >(sed -u "s/^/[$name] /") 2> >(sed -u "s/^/[$name] /" >&2)
   status=$?
   reco="$work/out/${name}_SPANet_reco.root"
   if [ $status -ne 0 ]; then
