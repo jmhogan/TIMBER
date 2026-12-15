@@ -38,6 +38,9 @@ options_file = sys.argv[4] if len(sys.argv) > 4 else None
 tree = "Events_Nominal"
 n_Ak8 = 10
 DECAY_CODES = np.array([101, 105, 106, 1002, 1003, 1004, 1005, 1006]) # same list as h5Builder.py
+# Models trained with background have two more Decay_Mode classes (h5Builder.py --decay-mode-label): 8 ttbar, 9 W+jets.
+# spa_decay_mode then reports 8 or 9 for them, and their probabilities are spa_decay_prob_ttbar / spa_decay_prob_wjets.
+BKG_CLASSES = {8: "ttbar", 9: "wjets"}
 
 # ------------------ 1. Decode the predictions h5 into a friend tree -----------------
 pred = h5py.File(pred_file, "r")
@@ -46,6 +49,10 @@ def P(path):
 decay_probs = P("Classifications/EVENT/Decay_Mode")
 # Models trained on the raw codes have 1007 outputs, and argmax is already the code
 decay_argmax = decay_probs.argmax(axis=1)
+n_dc = decay_probs.shape[1]
+known = n_dc in (len(DECAY_CODES), len(DECAY_CODES) + len(BKG_CLASSES))
+codes = np.concatenate([DECAY_CODES, list(BKG_CLASSES)])[:n_dc] if known else None
+signal_probs = P("Classifications/EVENT/Signal")
 cols = {
     "spa_VLQ1_jet": P("Targets/VLQ1/jet").astype(np.int32),
     "spa_VLQ1_b": P("Targets/VLQ1/b").astype(np.int32),
@@ -55,15 +62,20 @@ cols = {
     "spa_VLQ2_detection": P("Targets/VLQ2/detection_probability").astype(np.float32),
     "spa_VLQ1_assignment": P("Targets/VLQ1/assignment_probability").astype(np.float32),
     "spa_VLQ2_assignment": P("Targets/VLQ2/assignment_probability").astype(np.float32),
-    "spa_decay_mode": (DECAY_CODES[decay_argmax] if decay_probs.shape[1] == len(DECAY_CODES) else decay_argmax).astype(np.int32),
+    "spa_decay_mode": (codes[decay_argmax] if known else decay_argmax).astype(np.int32),
     "spa_decay_mode_prob": decay_probs.max(axis=1).astype(np.float32),
-    "spa_signal_prob": P("Classifications/EVENT/Signal")[:, 1].astype(np.float32),
+    "spa_signal_prob": signal_probs[:, 1].astype(np.float32),
 }
+# "Signal" classifier trained with several values (1 signal, 2 ttbar, 3 W+jets): every class probability and the argmax
+if signal_probs.shape[1] == 4:
+    cols["spa_ttbar_prob"] = signal_probs[:, 2].astype(np.float32)
+    cols["spa_wjets_prob"] = signal_probs[:, 3].astype(np.float32)
+    cols["spa_process"] = signal_probs[:, 1:].argmax(axis=1).astype(np.int32) + 1   # 1 signal, 2 ttbar, 3 W+jets
 # All Decay_Mode probabilities, one column per class (spa_decay_prob_101 ... spa_decay_prob_1006), so the reco tree
 # keeps everything from the predictions h5 that the analysis uses
-if decay_probs.shape[1] == len(DECAY_CODES):
-    for k, code in enumerate(DECAY_CODES):
-        cols[f"spa_decay_prob_{code}"] = decay_probs[:, k].astype(np.float32)
+if known:
+    for k, code in enumerate(codes):
+        cols[f"spa_decay_prob_{BKG_CLASSES.get(int(code), code)}"] = decay_probs[:, k].astype(np.float32)
 has_spa_nu = "Regressions/EVENT/neutrino_px" in pred or "SpecialKey.Regressions/EVENT/neutrino_px" in pred
 if has_spa_nu:
     for v in ("px", "py", "pz"):
