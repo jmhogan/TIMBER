@@ -1,11 +1,21 @@
-import sys, os
+import sys, os, argparse
 import h5py, numpy as np
 import uproot
 
-# Usage: python h5Builder.py [input.root] [output.h5]
+# Usage: python h5Builder.py [input.root] [output.h5] [--signal-label N] [--decay-mode-label N] [--max-events N]
 # The input can be a local file or a root:// URL (needs a grid proxy).
-file_str = sys.argv[1] if len(sys.argv) > 1 else "SPA_TprimeTprime_Par-M-1700_TuneCP5_13p6TeV_amcatnlo-pythia8_2024_0.root"
-out_file = sys.argv[2] if len(sys.argv) > 2 else "training2.h5"
+#   --signal-label, --decay-mode-label   Signal / Decay_Mode values for events without truth (background, data), e.g. to
+#                                        train with background: Signal 0 and Decay_Mode 8 (ttbar) or 9 (W+jets).
+#                                        Defaults: Signal 0 for background MC (-1 for data), Decay_Mode -1 (ignored by SPANet).
+#   --max-events                         only the first N events of the file
+ap = argparse.ArgumentParser()
+ap.add_argument("input", nargs="?", default="SPA_TprimeTprime_Par-M-1700_TuneCP5_13p6TeV_amcatnlo-pythia8_2024_0.root")
+ap.add_argument("output", nargs="?", default="training2.h5")
+ap.add_argument("--signal-label", type=int)
+ap.add_argument("--decay-mode-label", type=int)
+ap.add_argument("--max-events", type=int, default=0)
+args = ap.parse_args()
+file_str, out_file = args.input, args.output
 
 # Sample type from the file name, as in Tprime1lepSPANet.py. Only signal has truth; for background and data the
 # targets are written as -1, Decay_Mode as -1 and the neutrino as NaN, which SPANet ignores and spanet.predict needs.
@@ -20,7 +30,7 @@ DECAY_CODES = [101, 105, 106, 1002, 1003, 1004, 1005, 1006]
 tree = uproot.open(file_str)["Events_Nominal"]
 print("Opened ROOT file")
 
-n_events = tree.num_entries # all events in the file
+n_events = min(tree.num_entries, args.max_events) if args.max_events > 0 else tree.num_entries
 n_Ak8 = 10
 n_Ak4 = 10
 n_features = n_Ak4 + n_Ak8 + 1
@@ -192,8 +202,8 @@ for event in range(0,n_events):
     if not has_truth:
         # No truth: -1 targets and Decay_Mode; Signal is 1 for signal, 0 for background MC and unknown (-1) for data
         lep2idx[event] = had1idx[event] = had2idx[event] = bidx[event] = -1
-        isSig[event] = 1 if is_sig else 0 if is_mc else -1
-        decayMode[event] = -1
+        isSig[event] = args.signal_label if args.signal_label is not None else 1 if is_sig else 0 if is_mc else -1
+        decayMode[event] = args.decay_mode_label if args.decay_mode_label is not None else -1
         continue
 
     # Pass in training truth indices
